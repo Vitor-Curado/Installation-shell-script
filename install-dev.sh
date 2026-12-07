@@ -47,6 +47,19 @@ PACKAGES=(
     nss-tools
 )
 
+VSCODE_EXTENSIONS=(
+    rust-lang.rust-analyzer
+    github.vscode-github-actions
+    eamodio.gitlens
+    ms-azuretools.vscode-docker
+    ms-azuretools.vscode-containers
+    mtxr.sqltools
+    tamasfe.even-better-toml
+    yzhang.markdown-all-in-one
+    redhat.vscode-yaml
+    editorconfig.editorconfig
+)
+
 # ------
 # System
 # ------
@@ -72,6 +85,22 @@ done
 
 echo "==> Installing packages..."
 sudo dnf install -y "${PACKAGES[@]}"
+
+# -------
+# VS Code
+# -------
+
+echo "==> Installing VS Code extensions..."
+if command -v code >/dev/null 2>&1; then
+    for extension in "${VSCODE_EXTENSIONS[@]}"; do
+        echo "    Installing $extension..."
+        code --install-extension "$extension" --force
+    done
+else
+    echo "WARNING: VS Code executable not found. Skipping extensions."
+fi
+
+echo "==> VS Code extensions done."
 
 # ----------------
 # Smart card setup
