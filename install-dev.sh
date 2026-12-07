@@ -115,4 +115,61 @@ fi
 echo "==> Enabling PostgreSQL service..."
 sudo systemctl enable --now postgresql
 
-echo "==> Done!"
+echo "==> Configuring PostgreSQL authentication..."
+PG_HBA=$(sudo -u postgres psql -Atqc "SHOW hba_file;")
+
+echo "    Found: $PG_HBA"
+sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET password_encryption = 'scram-sha-256';"
+
+sudo python3 - "$PG_HBA" << 'PY'
+import os
+import sys
+import stat
+import shutil
+import tempfile
+from pathlib import Path
+
+path = Path(sys.argv[1])
+
+begin = "# BEGIN: MANAGED LOCALHOST AUTHENTICATION"
+end = "# END: MANAGED LOCALHOST AUTHENTICATION"
+
+managed = f"""{begin}
+host    all    all    127.0.0.1/32    scram-sha-256
+host    all    all    ::1/128         scram-sha-256
+{end}
+"""
+
+content = path.read_text()
+
+if begin in content:
+    if end not in content:
+        raise RuntimeError(f"Malformed managed section in {path}")
+    before, remainder = content.split(begin, 1)
+    _, after = remainder.split(end, 1)
+    content = before + after.lstrip("\n")
+    
+backup = Path(str(path) + ".pre-buildhaven.bak")
+if not backup.exists():
+    shutil.copy2(path, backup)
+
+new_content = managed + "\n" + content.lstrip("\n")
+
+fd, temporary = tempfile.mkstemp(dir=path.parent)
+try:
+    with os.fdopen(fd, "w") as f:
+        f.write(new_content)
+        f.flush()
+        os.fsync(f.fileno())
+    metadata = path.stat()
+    os.chmod(temporary, stat.S_IMODE(metadata.st_mode))
+    os.chown(temporary, metadata.st_uid, metadata.st_gid)
+    os.replace(temporary, path)
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
+
+print("    localhost authentication configured in", path)
+PY
+
+sudo -u postgres psql -v ON_ERROR_STOP=1 -c "SELECT pg_reload_conf();"
