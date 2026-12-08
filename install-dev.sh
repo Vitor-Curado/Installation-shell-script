@@ -58,6 +58,9 @@ VSCODE_EXTENSIONS=(
     yzhang.markdown-all-in-one
     redhat.vscode-yaml
     editorconfig.editorconfig
+    dbaeumer.vscode-eslint
+    james-yu.latex-workshop
+    shahilkumar.docxreader
 )
 
 # ------
